@@ -36,6 +36,8 @@ The newer v2 model disagrees. It gives no warning for any of the five foods. [Co
 
 [When coffee jumps in price, how long does it stay expensive?](docs/coffee-spikes.md) In 16 capitals since 1995, only 16 of 180 jumps were over within six months. That is about as rare as luck would make it.
 
+[Can we catch a price rise when the sticker price never changes?](docs/shrinkflation.md) Two chocolate boxes shrank in São Paulo shops in 2026. The 10% rule saw the rise in 11 of 17 shops when counting the price per kilo, and in 2 when counting the price of the box.
+
 [Did the war at Hormuz reach food prices in Brazil?](docs/war-to-plate.md) From 1 March 2026, ships almost stopped at the Strait of Hormuz, the way out for about a fifth of the world's oil. The shock reached the diesel pump in Brazil in about a week. Whether it reached the plate, we cannot tell. If it did, it was less than 7.9 cents of a real per kilo for each 1,000 km of road by April to June 2026. A slow arrival would look like no arrival.
 
 <p align="center">
