@@ -62,7 +62,7 @@ Our first count started in April 2010, because one of the simple guesses needs f
 | Beef | 3.19% | +0.27 | +0.42 |
 | Coffee | 4.34% | +0.15 | -0.01 |
 
-Butter, sugar, bread and flour change by less than 0.1 points. Potato had no outside price in the tool before. These figures come from the tool itself.
+Butter, sugar, bread and flour change by less than 0.1 points. Potato had no outside price in the tool before. Giving it Paraná's price without the new month changed its miss by 0.1 points or less in each of the nine capitals that buy potatoes, so its gain comes from the new month. These figures come from the tool itself.
 
 The gain comes and goes. It was positive in 61% of the months from 2015 to 2026. The years 2015, 2023 and 2024 show none, and neither do 2009 and 2011. Without March 2020 to December 2021, it is +0.25 (+0.11 to +0.38). From 2023 on, it is +0.16 (-0.03 to +0.36), so it could be zero.
 

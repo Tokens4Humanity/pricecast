@@ -96,7 +96,7 @@ We chose this option among 12 versions on these same years, so the numbers flatt
 
 Warnings improve too. At a 50% chance of a 5% rise, 342 of 520 were right (66%) and they caught 64% of the rises.
 
-After downloading the files again, as in [Repeat it](#repeat-it), from day 25 on:
+From day 25 on, download the files again as in [Repeat it](#repeat-it), but without `--through`. With it, the tool would ignore the months DIEESE has published since. Then run:
 
 ```sh
 python tools/basket_forecast.py backtest prices/dieese-v2/natal.html --next-month
