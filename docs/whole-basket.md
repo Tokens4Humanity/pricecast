@@ -82,6 +82,32 @@ Over all months, it beat every one of these guesses in all 15 capitals.
 | 30% or more | 901 | 439 (49%) | 82% |
 | 50% or more | 489 | 296 (61%) | 56% |
 
+## At the end of the month, use newer prices
+
+DIEESE publishes a month in the first days of the next one. In late December, its last prices were from November, but Paraná's price files already listed December. **With those newer prices, the forecast missed by 3.23% instead of 3.52%** on the same 2,139 baskets, and it was better in all 15 capitals.
+
+| Average miss, 15 capitals | All months | Latest year |
+| --- | ---: | ---: |
+| **With `--next-month`** | **3.23%** | **4.27%** |
+| Without it | 3.52% | 4.71% |
+| Gain, in points (90% range) | +0.29 (+0.16 to +0.41) | +0.43 (-0.04 to +0.90) |
+
+We chose this option among 12 versions on these same years, so the numbers flatter it a little. We then checked it once on 2009 to 2014, years no page here had scored for the basket: 3.27% instead of 3.69%, and better in all 16 capitals. Most of the gain comes from beans, potato and tomato. [See everything we tried](experiments/new-inputs/llm-thought-process.md), including weather and satellite images.
+
+Warnings improve too. At a 50% chance of a 5% rise, 342 of 520 were right (66%) and they caught 64% of the rises.
+
+After downloading the files again, as in [Repeat it](#repeat-it), from day 25 on:
+
+```sh
+python tools/basket_forecast.py backtest prices/dieese-v2/natal.html --next-month
+python tools/basket_forecast.py forecast prices/dieese-v2/natal.html --next-month
+```
+
+The option is off by default, so the forecast on record does not change. It has two limits:
+
+- **The prices may not be there yet.** We saw the newest month in Paraná's files only once, in December 2026. The tool stops if a food has no new price. Only potato may lack one, because it often has none from August to October.
+- **The month may be unfinished.** The tests used full months. On day 25 the average is close, but not final. In four capitals, errors larger than that left almost all of the gain.
+
 ## What did not work
 
 These were tried on São Paulo, where the chosen method missed by 3.04% from January 2015 to November 2025.
