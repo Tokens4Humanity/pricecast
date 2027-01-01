@@ -1,0 +1,39 @@
+# Monthly Brazil food price forecasts: fetch, forecast and commit.
+# Not active: it runs only when a maintainer starts it by hand. To turn it on, remove "# "
+# (hash and space) from the two schedule lines. It needs no secrets, only GitHub's own token.
+# It does not rebuild the scoreboard. See docs/monthly-forecasts.md.
+name: Brazil food price forecasts
+on:
+  workflow_dispatch:
+  # schedule:
+  #   - cron: "23 14 12-31 * *" # From the 12th: see docs/monthly-forecasts.md.
+permissions:
+  contents: write
+concurrency:
+  group: brazil-forecasts
+jobs:
+  forecast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: "2"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 0
+      - name: Install
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install -r requirements-v2.txt
+      - name: Fetch the prices and forecast
+        run: /tmp/venv/bin/python tools/monthly_brazil.py
+      - name: Commit
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Add new files only, so that an old forecast is never changed.
+          git ls-files -z --others --exclude-standard forecasts | xargs -0 -r git add --
+          if git diff --cached --quiet; then echo "Nothing new to record"; exit 0; fi
+          git commit -m "Record the Brazil food price forecasts made on $(date -u +%F)"
+          git pull --rebase # Someone may have merged while the forecasts were computed.
+          git push
