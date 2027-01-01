@@ -57,6 +57,8 @@ The whole basket has a forecast too. [See what it should cost in 16 capitals in 
 
 [Open the receipt for your capital](docs/whole-basket.md#read-it-as-a-receipt).
 
+One month cannot judge a model. [Record the Brazil forecasts every month](docs/monthly-forecasts.md).
+
 A second question comes from [@victorrennan1](https://github.com/orgs/Tokens4Humanity/discussions/7#discussioncomment-20823804). When less food goes to waste on its way to the store, how much of the saving reaches the shopper? A first measurement in 11 Brazilian cities looks at the last step: [does a cheaper tomato at the wholesale market reach the shopper?](docs/pass-through.md)
 
 [Who feels a food price rise most?](docs/regional-impact.md) A poor family in the North or Northeast spends about 22% of its budget on food at home. In the Southeast, the richest spend 5%.
