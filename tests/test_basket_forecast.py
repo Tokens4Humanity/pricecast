@@ -5,8 +5,10 @@ import csv
 import io
 import math
 import sys
+import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -74,6 +76,107 @@ class ForecastDate(unittest.TestCase):
         with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit):
             bf.main(["forecast", "natal.html", "--made", "2026-02-30"])
         self.assertIn("--made", err.getvalue())
+
+
+class NextMonth(unittest.TestCase):
+    """The --next-month option, with invented prices."""
+
+    def libraries(self):
+        try:
+            import numpy as np
+            import pandas as pd
+        except ImportError:
+            self.skipTest("needs requirements-v2.txt")
+        return {"np": np, "pd": pd}
+
+    def test_date_must_reach_day_25_of_the_following_month(self):
+        bf.check_made_next_month("2026-12-25", "2026-11")
+        bf.check_made_next_month("2027-01-25", "2026-12")
+        for made, last in (("2026-12-24", "2026-11"), ("2026-12-31", "2026-12"), ("2026-11-30", "2026-11")):
+            with self.assertRaises(SystemExit):
+                bf.check_made_next_month(made, last)
+
+    def test_change_to_the_next_month_uses_no_later_month(self):
+        ml = self.libraries()
+        np, pd = ml["np"], ml["pd"]
+        months = pd.period_range("2026-01", "2026-06", freq="M")
+        prices = pd.Series([1.0, 3.0, np.nan, 2.0, 5.0, 9.0], index=months)
+        changes = bf.next_changes(prices, months[:4])
+        self.assertEqual(changes[0], 2.0)
+        self.assertTrue(np.isnan(changes[1]) and np.isnan(changes[2]))
+        self.assertEqual(changes[3], 3.0)
+        prices.iloc[5] = -99.0
+        self.assertEqual(bf.next_changes(prices, months[:4])[3], 3.0)
+
+    def test_command_checks_the_date_and_the_new_prices(self):
+        row = dict.fromkeys(["today", "forecast", "q10", "q90", "prob"], 1.0)
+        row |= {"made": "2026-11", "target": "2027-02", "actual": None, "changes": {}, "gaps": []}
+        command = ["forecast", "natal.html", "--made"]
+        with mock.patch.object(bf, "run_city", return_value=[row]) as run, contextlib.redirect_stdout(io.StringIO()):
+            bf.main([*command, "2026-12-24"])
+            self.assertFalse(run.call_args.kwargs["next_month"])
+            bf.main([*command, "2026-12-25", "--next-month"])
+            self.assertTrue(run.call_args.kwargs["next_month"])
+            with self.assertRaisesRegex(SystemExit, "2026-12-25"):
+                bf.main([*command, "2026-12-24", "--next-month"])
+            row["gaps"] = ["Batata"]  # off-season
+            bf.main([*command, "2026-12-25", "--next-month"])
+            row["gaps"] = ["Batata", "Tomate"]
+            with self.assertRaisesRegex(SystemExit, "Tomate"):
+                bf.main([*command, "2026-12-25", "--next-month"])
+            bf.main(["backtest", "natal.html", "--next-month"])
+
+    def test_option_only_adds_the_change_to_the_next_month(self):
+        ml = self.libraries()
+        np, pd = ml["np"], ml["pd"]
+        idx = pd.period_range("2020-01", "2026-11", freq="M")
+
+        def upstream(data_dir, months, ml, world_bank, chain, fill_last):
+            last = ("2026-11", False, True) if len(months) == len(idx) else ("2026-12", True, False)
+            self.assertEqual((str(months[-1]), "Batata" in chain, fill_last), last)
+            farm = {f: pd.Series(np.exp(0.01 * np.arange(len(months))), index=months) for f in chain}
+            whole = {f: farm[f] ** 2 if chain[f][2] else farm[f] for f in chain}
+            if not fill_last:
+                farm["Tomate"].iloc[-1] = np.nan
+            return pd.DataFrame({f: farm["Leite"] for f in bf.WORLD_BANK}), farm, whole, farm["Leite"]
+
+        shelf, qty = pd.DataFrame(10.0, index=idx, columns=bf.FOODS), bf.quantities("sao-paulo")
+        with mock.patch.object(bf.v2, "_load_upstream_ml", upstream):
+            plain, _ = bf._features(shelf, qty, "", ml)
+            late, _ = bf._features(shelf, qty, "", ml, next_month=True)
+        new = ["farm_next", "whole_next"]
+        for food in qty:
+            pd.testing.assert_frame_equal(late[food].drop(columns=new), plain[food])
+        for food, farm, whole in (("Feijão", 0.01, 0.02), ("Batata", 0.01, 0.0)):
+            np.testing.assert_allclose(late[food][new].iloc[-1], [farm, whole])
+        self.assertTrue(np.isnan(late["Tomate"]["farm_next"].iloc[-1]))
+
+    def test_potato_prices_are_for_one_package_size(self):
+        ml = self.libraries()
+        pd = ml["pd"]
+        history = [["ANO", *range(12)], [2023, *[80.0] * 6, *[40.0] * 6]]  # 50 kg until June, then 25 kg
+        recent = [
+            ["Produto", "", "Unid.", "FEV/24", "JAN/24", "DEZ/23"],
+            ["", "Batata lisa", "50 kg", "-", 120.0, 100.0],
+            ["", "Batata lisa", "25 kg", "-", 60.0, 50.0],
+        ]
+        books = {"sh95recebido": {"BATATA LISA": history}, "pmrp": {"a": recent}, "sh95atacado": {}, "pmva": {"a": []}}
+        world = [["", ""]] * 4 + [["", "Coffee, Robusta"], ["", ""], ["2023M01", 1.0]]
+
+        def read(path, sheet_name=None, header=None):
+            if path.stem not in books:
+                return pd.DataFrame(world)
+            return {sheet: pd.DataFrame(rows) for sheet, rows in books[path.stem].items()}
+
+        months = pd.period_range("2023-01", "2024-02", freq="M")
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(pd, "read_excel", read):
+            (Path(folder) / "worldbank-pink-sheet-2026-12.xlsx").touch()
+            (Path(folder) / "bcb-3698-usdbrl.json").write_text('[{"data": "01/01/2023", "valor": "5"}]')
+            filled = df._load_upstream_ml(folder, months, ml, {}, bf.POTATO)[1]["Batata"]
+            empty = df._load_upstream_ml(folder, months, ml, {}, bf.POTATO, fill_last=False)[1]["Batata"]
+        self.assertEqual(filled.tolist(), [40.0] * 12 + [60.0, 60.0])
+        self.assertEqual(empty.tolist()[:-1], filled.tolist()[:-1])
+        self.assertTrue(pd.isna(empty.iloc[-1]))
 
 
 class LatestMonth(unittest.TestCase):

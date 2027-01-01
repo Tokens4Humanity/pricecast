@@ -4,6 +4,9 @@ Forecasts each of the 12 or 13 foods, multiplies by the official quantities and 
 up. The range and the chance of a 5% rise come from the errors of past forecasts, taken
 for all foods of the same month together, because foods rarely miss in the same direction.
 
+With --next-month, it also uses Paraná's farm and wholesale prices of the month after the last
+DIEESE price, which are public before DIEESE publishes that month.
+
 Uses the downloads and helpers of tools/dieese_forecast.py. Needs `requirements-v2.txt`.
 See docs/whole-basket.md.
 """
@@ -55,6 +58,7 @@ CHAIN = {
     "Farinha": ("TRIGO", "Trigo", None, None),
     "Manteiga": ("LEITE", "Leite", "MANTEIGA EXTRA", "Manteiga extra"),
 }
+POTATO = {"Batata": ("BATATA LISA", "Batata lisa", None, None)}  # read only with --next-month
 WORLD_BANK = {**v2.WORLD_BANK, "Pão": "Wheat, US HRW", "Farinha": "Wheat, US HRW"}
 
 
@@ -81,6 +85,25 @@ def check_made(made, last_month):
         raise SystemExit(f"error: --made {made} is too early for a forecast that uses prices of {last_month}")
 
 
+def check_made_next_month(made, last_month):
+    """Refuse a --next-month forecast dated before the following month was nearly complete."""
+    year, month = map(int, last_month.split("-"))
+    first = f"{year + month // 12}-{month % 12 + 1:02d}-25"
+    if str(made) < first:
+        raise SystemExit(f"error: --next-month needs Paraná's prices of {first[:7]}. Run it from {first} on")
+
+
+def check_next_prices(gaps, last_month):
+    """Refuse a --next-month forecast without the new prices. Potato often has none from August to October."""
+    if set(gaps) - {"Batata"}:
+        raise SystemExit(
+            f"error: Paraná's files have no price after {last_month} for {', '.join(gaps)}. "
+            "Download them again, or run without --next-month"
+        )
+    if gaps:
+        print(f"Paraná's files do not show how potato changed after {last_month}. The forecast takes it as unchanged")
+
+
 def check_latest_month(row, qty, where):
     """Refuse a last month with a missing price, or whose foods do not add up to DIEESE's total."""
     gaps = [f for f in [*qty, "Cesta"] if not row[f]]
@@ -99,10 +122,17 @@ def simulate(foods, past_errors, qty):
     return [sum(qty[f] * foods[f] * math.exp(errors[f]) for f in qty) for errors in past_errors]
 
 
-def _features(shelf, qty, data_dir, ml):
+def next_changes(prices, idx):
+    """Change of a log price from each month to the next, missing where either month is missing."""
+    return prices.reindex(idx + 1).to_numpy() - prices.reindex(idx).to_numpy()
+
+
+def _features(shelf, qty, data_dir, ml, next_month=False):
     np, pd = ml["np"], ml["pd"]
     idx = shelf.index
-    com, farm, whole, robusta = v2._load_upstream_ml(data_dir, idx, ml, WORLD_BANK, CHAIN)
+    months = pd.period_range(idx[0], idx[-1] + 1, freq="M") if next_month else idx
+    chain = CHAIN | POTATO if next_month and "Batata" in qty else CHAIN
+    com, farm, whole, robusta = v2._load_upstream_ml(data_dir, months, ml, WORLD_BANK, chain, not next_month)
     angle = 2 * np.pi * idx.month.values / 12
     z, log = v2._rolling_z_series, np.log
     inputs, target = {}, {}
@@ -128,6 +158,9 @@ def _features(shelf, qty, data_dir, ml):
             if food == "Café":
                 c = 0.5 * c + 0.5 * log(robusta)
             x |= {"com3": c.diff(3), "gap": z(p - c)}
+        if next_month:
+            x["farm_next"] = next_changes(log(farm[food].astype(float)), idx)
+            x["whole_next"] = next_changes(log(whole[food].astype(float)), idx) if chain[food][2] else 0.0
         inputs[food] = pd.DataFrame(x, index=idx)
         target[food] = log(shelf[food]).shift(-H) - log(shelf[food])
     return inputs, target
@@ -167,11 +200,12 @@ def _forecast_month(i, prices, inputs, target, ml):
     return out
 
 
-def run_city(city_html, data_dir, city=None, n_jobs=-1):
+def run_city(city_html, data_dir, city=None, n_jobs=-1, next_month=False):
     """Repeat past basket forecasts and add the next one, whose `actual` is None.
 
     Months are target months. Upstream series are as published today, so later revisions
     are not undone. The range needs two years of earlier errors and is None before that.
+    With `next_month`, each forecast also knows Paraná's prices of the month after `made`.
     """
     ml = v2._require_ml()
     np, pd = ml["np"], ml["pd"]
@@ -189,7 +223,13 @@ def run_city(city_html, data_dir, city=None, n_jobs=-1):
     shelf.index = pd.PeriodIndex(shelf.index, freq="M")
     shelf = shelf.reindex(pd.period_range(shelf.index[0], shelf.index[-1], freq="M"))
     idx = shelf.index
-    inputs, target = _features(shelf, qty, data_dir, ml)
+    inputs, target = _features(shelf, qty, data_dir, ml, next_month)
+    gaps = []
+    if next_month:  # a month without a price counts as no change
+        new = ["farm_next", "whole_next"]
+        gaps = [food for food in qty if inputs[food][new].iloc[-1].isna().any()]
+        for x in inputs.values():
+            x[new] = x[new].fillna(0.0)
     prices = shelf.ffill(limit=2)
 
     def missing(i):
@@ -236,6 +276,7 @@ def run_city(city_html, data_dir, city=None, n_jobs=-1):
             row["q10"], row["q90"] = (float(q) for q in np.quantile(totals, [0.1, 0.9]))
             row["prob"] = statistics.fmean(t >= 1.05 * total[i] for t in totals)
         rows.append(row)
+    rows[-1]["gaps"] = gaps
     return rows
 
 
@@ -281,6 +322,11 @@ def main(argv=None):
     parser.add_argument("--data-dir", default="prices/dieese-v2", help="Folder with Deral/BCB/World Bank files")
     today = datetime.now(timezone.utc).date()
     parser.add_argument("--made", type=date.fromisoformat, default=today, help="Date of the forecast, YYYY-MM-DD")
+    parser.add_argument(
+        "--next-month",
+        action="store_true",
+        help="Also use Paraná's prices of the month after the last DIEESE price (from day 25 of that month on)",
+    )
     parser.add_argument("--out", help="CSV for the forecasts, readable by tools/score_forecasts.py")
     args = parser.parse_args(argv)
     if args.out and args.cmd == "backtest":
@@ -288,12 +334,15 @@ def main(argv=None):
     output = []
     for path in args.city_html:
         name = CITIES[Path(path).stem][0] if Path(path).stem in CITIES else path
-        rows = run_city(path, args.data_dir)
+        rows = run_city(path, args.data_dir, next_month=args.next_month)
         if args.cmd == "backtest":
             print(f"## {name}\n\n{backtest_report(rows)}\n")
             continue
         r = rows[-1]
         check_made(args.made, r["made"])
+        if args.next_month:
+            check_made_next_month(args.made, r["made"])
+            check_next_prices(r["gaps"], r["made"])
         if r["prob"] is None:
             raise SystemExit(f"error: {path} has too little history for a range")
         output.append(

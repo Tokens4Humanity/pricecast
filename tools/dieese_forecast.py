@@ -322,7 +322,7 @@ def _require_ml():
     return locals()
 
 
-def _load_upstream_ml(data_dir, idx, ml, world_bank=WORLD_BANK, chain=CHAIN):
+def _load_upstream_ml(data_dir, idx, ml, world_bank=WORLD_BANK, chain=CHAIN, fill_last=True):
     np, pd = ml["np"], ml["pd"]
     data_dir = Path(data_dir)
     pink_files = sorted(data_dir.glob("worldbank-pink-sheet-*.xlsx"))
@@ -366,6 +366,8 @@ def _load_upstream_ml(data_dir, idx, ml, world_bank=WORLD_BANK, chain=CHAIN):
     def _recent(d, row_prefix):
         h = next(i for i in range(len(d)) if "Produto" in [str(x).strip() for x in d.iloc[i]])
         hit = [i for i in range(len(d)) if any(str(x).strip().startswith(row_prefix) for x in d.iloc[i, :3])]
+        if row_prefix == "Batata lisa":  # one row per package size: take the one of the history's last years
+            hit = [i for i in hit if "25 kg" in [str(x).strip().lower() for x in d.iloc[i]]]
         assert len(hit) == 1, (row_prefix, hit)
         out = {}
         for j in range(d.shape[1]):
@@ -386,7 +388,11 @@ def _load_upstream_ml(data_dir, idx, ml, world_bank=WORLD_BANK, chain=CHAIN):
             x = pd.concat([a, b[~b.index.isin(a.index)]]).sort_index()
             if s == "CAFÉ EM COCO":
                 x = x.drop(pd.Period("2017-04", "M"), errors="ignore")
+            if s == "BATATA LISA":  # priced per 50 kg until June 2023 and per 25 kg since
+                x[x.index < pd.Period("2023-07", "M")] /= 2
             dst[food] = x.reindex(pd.period_range("1995-01", idx[-1], freq="M")).ffill(limit=2).reindex(idx)
+            if not fill_last and idx[-1] not in x.index:
+                dst[food].iloc[-1] = float("nan")
         whole.setdefault(food, farm[food])
     return pd.DataFrame(com), farm, whole, rob
 
