@@ -76,7 +76,7 @@ The chosen input is the `--next-month` option of [`tools/basket_forecast.py`](..
 - **Vegetation.** MODIS `MOD13Q1` at 250 m, within 2 km of the geographic center of five municipalities per food, compared with the same 16 days in earlier years. There is no map of pasture or crops in it. Source: [ORNL DAAC](https://doi.org/10.3334/ORNLDAAC/1379).
 - **Crop estimates.** Production of the crop that supplies the target month against last year's, and its latest revision. Source: IBGE table 6588, which keeps each month's estimate since September 2006.
 - **Usual price.** The average position of the target month within its year, and how far today's price is from the usual position of its own month.
-- **Black beans.** Paraná's black bean prices in place of its carioca bean prices, in Curitiba, Florianópolis, Porto Alegre, Rio de Janeiro and Vitória.
+- **Black beans.** This version reads Paraná's price for black beans instead of its price for carioca beans. It does so only in the five capitals that eat black beans, which are Curitiba, Florianópolis, Porto Alegre, Rio de Janeiro and Vitória. The other capitals keep the same inputs.
 
 Ranges resample blocks of six months, with all capitals together, 5,000 times. Every input dated after the allowed day was scrambled at six dates, and nothing used by a forecast made by then moved.
 
